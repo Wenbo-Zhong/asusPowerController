@@ -37,8 +37,11 @@ class BatteryPage:
              (tr('battery.charge_full'), 'charge_full'), (tr('battery.charge_design'), 'charge_design')],
             [(tr('battery.voltage'), 'voltage'), (tr('battery.current'), 'current'), (tr('battery.manufacturer'), 'manufacturer'),
              (tr('battery.model'), 'model'), (tr('battery.technology'), 'technology')]]
+        details = flow(maximum=2, homogeneous=True)
+        page.append(details)
         for title, group in zip((tr('battery.capacity_title'), tr('battery.device_title')), groups):
-            column = card(page, title)
+            column = card(None, title)
+            details.insert(column, -1)
             for name, key in group:
                 row = box(True)
                 caption = label(name, True)

@@ -13,7 +13,7 @@ from ..tray import SessionTray
 from .battery_page import BatteryPage
 from .gtk import Adw, Gdk, Gio, GLib, Gtk
 from .overview_page import OverviewPage
-from .performance_page import PerformancePage
+from .performance_page import PerformancePages
 from .settings_page import LIGHT_TIMEOUTS, SettingsPage
 from .widgets import box, label, scroll
 
@@ -34,7 +34,7 @@ class Controller:
         self.settings = load()
         self.closing = False
         self.tray = None
-        self.window = Adw.ApplicationWindow(application=app, title=tr('app.name'), default_width=900,
+        self.window = Adw.ApplicationWindow(application=app, title=tr('app.name'), default_width=1020,
                                             default_height=740, icon_name='preferences-system-power')
         self.loop = DesktopLoop(lambda: 'normal' if self.window.get_visible() else 'withdrawn')
         self.window.connect('close-request', self.close_window)
@@ -51,8 +51,12 @@ class Controller:
             .dashboard-card { background: @card_bg_color; border-radius: 16px; padding: 18px; }
             .dashboard-heading { font-weight: 700; font-size: 1.08em; }
             .dashboard-page { padding: 12px 24px 18px; }
-            .dashboard-nav { padding: 14px 24px 4px; }
-            .dashboard-nav button { border-radius: 12px; padding: 5px 15px; }
+            .dashboard-sidebar {
+                padding: 12px 8px;
+                background: alpha(@window_fg_color, .035);
+            }
+            .dashboard-sidebar list { background: transparent; }
+            .dashboard-sidebar row { border-radius: 10px; margin: 2px 0; padding: 6px 10px; }
             .dashboard-metric { font-weight: 700; font-size: 1.3em; }
             .dashboard-value { font-feature-settings: "tnum"; }
             .dashboard-status { padding: 6px 24px 12px; }
@@ -62,32 +66,38 @@ class Controller:
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        self.stack = Gtk.Stack(vexpand=True, hhomogeneous=False)
+        self.stack = Gtk.Stack(vexpand=True, hhomogeneous=False, vhomogeneous=False)
         header.set_title_widget(Adw.WindowTitle(title=tr('app.name')))
         toolbar.add_top_bar(header)
-        content = box(spacing=0)
-        toolbar.set_content(content)
+        body = box(True, spacing=0)
+        toolbar.set_content(body)
         self.window.set_content(toolbar)
-        navigation = box(True)
-        navigation.add_css_class('dashboard-nav')
-        navigation.append(Gtk.StackSwitcher(stack=self.stack, halign=Gtk.Align.START))
-        content.append(navigation)
-        content.append(self.stack)
+
         self.status = label(tr('app.reading'), subdued=True)
         self.status.add_css_class('dashboard-status')
+        overview, battery, settings = box(), box(), box()
+        self.overview = OverviewPage(self, overview)
+        self.performance = PerformancePages(self)
+        self.battery = BatteryPage(self, battery)
+        self.settings_page = SettingsPage(self, settings)
+        pages = [
+            ('overview', tr('page.overview'), overview),
+            *self.performance.pages,
+            ('battery', tr('page.battery'), battery),
+            ('settings', tr('page.settings'), settings),
+        ]
+        for name, title, page in pages:
+            page.add_css_class('dashboard-page')
+            self.stack.add_titled(scroll(page), name, title)
+
+        body.append(self.build_sidebar(pages))
+        body.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        content = box(spacing=0)
+        content.set_hexpand(True)
+        body.append(content)
+        content.append(self.performance.draft_header)
+        content.append(self.stack)
         content.append(self.status)
-        pages = {}
-        for name, title in [('overview', tr('page.overview')), ('performance', tr('page.performance')),
-                            ('battery', tr('page.battery')), ('settings', tr('page.settings'))]:
-            page = box()
-            pages[name] = page
-            if name != 'performance':
-                page.add_css_class('dashboard-page')
-            self.stack.add_titled(page if name == 'performance' else scroll(page), name, title)
-        self.overview = OverviewPage(self, pages['overview'])
-        self.performance = PerformancePage(self, pages['performance'])
-        self.battery = BatteryPage(self, pages['battery'])
-        self.settings_page = SettingsPage(self, pages['settings'])
         if preset_error:
             self.performance.editor.note.set_label(tr('app.old_combination', error=preset_error))
         if not start_hidden:
@@ -95,6 +105,43 @@ class Controller:
         self.submit(self.detect, self.ready)
         GLib.idle_add(once(lambda: self.start_tray(start_hidden)))
         self.loop.after(1000, self.tick_keyboard)
+
+    def build_sidebar(self, pages):
+        icons = {
+            'overview': 'view-grid-symbolic',
+            'live': 'utilities-system-monitor-symbolic',
+            'modes': 'view-refresh-symbolic',
+            'power': 'preferences-system-power-symbolic',
+            'fans': 'weather-windy-symbolic',
+            'battery': 'battery-good-symbolic',
+            'settings': 'preferences-system-symbolic',
+        }
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=168)
+        sidebar.add_css_class('dashboard-sidebar')
+        navigation = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
+        navigation.add_css_class('navigation-sidebar')
+        sidebar.append(navigation)
+        rows = {}
+        for name, title, _ in pages:
+            item = box(True)
+            item.append(Gtk.Image(icon_name=icons[name]))
+            item.append(label(title))
+            row = Gtk.ListBoxRow(child=item)
+            navigation.append(row)
+            rows[name] = row
+        page_names = tuple(rows)
+
+        def select_page(_navigation, row):
+            if row is not None:
+                self.stack.set_visible_child_name(page_names[row.get_index()])
+
+        def select_row(stack, *_):
+            navigation.select_row(rows.get(stack.get_visible_child_name()))
+
+        navigation.connect('row-selected', select_page)
+        self.stack.connect('notify::visible-child-name', select_row)
+        select_row(self.stack)
+        return sidebar
 
     def start_tray(self, hidden):
         try:

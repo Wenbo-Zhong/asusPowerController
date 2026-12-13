@@ -32,7 +32,7 @@ class OverviewPage:
         actions = flow(maximum=2, homogeneous=True)
         shortcuts.append(actions)
         actions.insert(button(tr('overview.performance'),
-                              lambda: controller.stack.set_visible_child_name('performance')), -1)
+                              lambda: controller.stack.set_visible_child_name('live')), -1)
         actions.insert(button(tr('overview.battery'),
                               lambda: controller.stack.set_visible_child_name('battery')), -1)
 

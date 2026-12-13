@@ -20,7 +20,7 @@ class CoolingPage:
             values.append(label())
             column.append(values)
             self.sensor_columns[key] = values
-        shortcut = button(tr('cooling.edit_fans'), self.show_fans)
+        shortcut = button(tr('cooling.edit_fans'), lambda: controller.stack.set_visible_child_name('fans'))
         shortcut.set_halign(Gtk.Align.START)
         readings.append(shortcut)
         gpu = card(page, tr('cooling.igpu_title'))
@@ -72,9 +72,6 @@ class CoolingPage:
             for name, text in values.items():
                 rows[name].set_label(text)
         self.refresh_gpu(state.get('igpu_clock', {}))
-
-    def show_fans(self):
-        self.controller.performance.show_fans()
 
     def apply_gpu(self):
         try:

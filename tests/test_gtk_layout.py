@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from gtk_fixture import gtk_controller_module
-from asus_power.combinations import MODES
+from asus_power.combinations import MODES, defaults
 from asus_power.hardware.profile_epp import EPP
 from asus_power.i18n import tr
 
@@ -22,7 +22,7 @@ class GtkLayoutTests(unittest.TestCase):
         self.context.enter_context(patch.object(settings, 'bios_info', return_value=('test', None)))
         self.context.enter_context(patch.object(settings.backend_install, 'available', return_value=False))
         self.context.enter_context(patch.object(settings.autostart, 'entry_path', return_value=Path('/missing')))
-        self.context.enter_context(patch.object(module, 'load', return_value={}))
+        self.context.enter_context(patch.object(module, 'load', return_value={'combinations': defaults()}))
         self.storage = self.context.enter_context(patch.object(module, 'save'))
         self.context.enter_context(patch.object(module.Controller, 'submit'))
         self.c = module.Controller(Mock(), Mock(), False)
@@ -77,8 +77,22 @@ class GtkLayoutTests(unittest.TestCase):
 
     def test_navigation_separates_daily_controls_and_settings(self):
         self.assertEqual([(name, title) for name, (title, _) in self.c.stack.pages.items()],
-                         [('overview', tr('page.overview')), ('performance', tr('page.performance')),
-                          ('battery', tr('page.battery')), ('settings', tr('page.settings'))])
+                         [('overview', tr('page.overview')), ('live', tr('performance.live')),
+                          ('modes', tr('performance.modes')), ('power', tr('performance.power')),
+                          ('fans', tr('performance.fans')), ('battery', tr('page.battery')),
+                          ('settings', tr('page.settings'))])
+        sidebar, _, pane = self.c.stack.parent.parent.children
+        navigation = sidebar.get_first_child()
+        self.assertIn(self.c.stack, pane.children)
+        self.assertEqual(len(navigation.children), 7)
+        for row in navigation.children:
+            icon, caption = row.get_first_child().children
+            self.assertTrue(icon.props['icon_name'].endswith('-symbolic'))
+            self.assertTrue(caption.get_label())
+        navigation.select_row(navigation.children[2])
+        self.assertEqual(self.c.stack.get_visible_child_name(), 'modes')
+        self.c.stack.set_visible_child_name('fans')
+        self.assertIs(navigation.get_selected_row(), navigation.children[4])
         overview = self.c.stack.pages['overview'][1]
         self.find(overview, tr('overview.switch_title'))
         self.assertNotIn(tr('settings.startup_title'), [w.props.get('label') for w in overview.walk()])
@@ -88,19 +102,20 @@ class GtkLayoutTests(unittest.TestCase):
         self.assertIn(save_buttons[0], list(self.c.stack.pages['battery'][1].walk()))
 
     def test_fan_shortcut_reveals_drafts_only_in_editor_sections(self):
-        p = self.c.performance
-        self.assertEqual([title for title, _ in p.sections.pages.values()],
-                         [tr('performance.live'), tr('performance.modes'), tr('performance.power'), tr('performance.fans')])
+        p, stack = self.c.performance, self.c.stack
         self.assertFalse(p.draft_header.get_visible())
-        self.find(p.sections.pages['live'][1], tr('cooling.edit_fans')).emit('clicked')
-        self.assertEqual(self.c.stack.get_visible_child_name(), 'performance')
-        self.assertEqual(p.sections.get_visible_child_name(), 'fans')
+        self.find(stack.pages['overview'][1], tr('overview.performance')).emit('clicked')
+        self.assertEqual(stack.get_visible_child_name(), 'live')
+        self.find(stack.pages['live'][1], tr('cooling.edit_fans')).emit('clicked')
+        self.assertEqual(stack.get_visible_child_name(), 'fans')
         self.assertTrue(p.draft_header.get_visible())
-        p.sections.set_visible_child_name('modes')
+        p.editor.source.set_selected(1)
+        stack.set_visible_child_name('modes')
         self.assertFalse(p.draft_header.get_visible())
-        self.find(p.sections.pages['modes'][1], tr('modes.save_epp'))
-        p.sections.set_visible_child_name('power')
+        self.find(stack.pages['modes'][1], tr('modes.save_epp'))
+        stack.set_visible_child_name('power')
         self.assertTrue(p.draft_header.get_visible())
+        self.assertEqual(p.editor.source.get_selected(), 1)
 
     def test_current_mode_highlight_follows_readings_and_shortcut_switches_hardware(self):
         self.ready()

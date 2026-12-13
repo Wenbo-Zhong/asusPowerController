@@ -22,9 +22,9 @@ class Widget:
     def connect(self, signal, callback):
         self.signals.setdefault(signal, []).append(callback)
 
-    def emit(self, signal):
+    def emit(self, signal, *args):
         for callback in self.signals.get(signal, []):
-            callback(self)
+            callback(self, *args)
 
     def append(self, child):
         if child.parent is not None:
@@ -123,6 +123,21 @@ class Widget:
             yield from child.walk()
 
 
+class ListBox(Widget):
+    def select_row(self, row):
+        if row != self.get_selected_row():
+            self.props['selected_row'] = row
+            self.emit('row-selected', row)
+
+    def get_selected_row(self):
+        return self.props.get('selected_row')
+
+
+class ListBoxRow(Widget):
+    def get_index(self):
+        return self.parent.children.index(self)
+
+
 class Color:
     def parse(self, text):
         self.red, self.green, self.blue = (int(text[i:i + 2], 16) / 255 for i in (1, 3, 5))
@@ -136,11 +151,12 @@ def gtk_controller_module():
     repository = ModuleType('gi.repository')
     gtk = SimpleNamespace(**{name: type(name, (Widget,), {}) for name in (
         'Box', 'Label', 'Button', 'CheckButton', 'DropDown', 'Expander', 'ColorButton',
-        'LinkButton', 'Stack', 'StackSwitcher', 'Entry', 'EntryBuffer', 'SpinButton',
+        'LinkButton', 'Stack', 'Separator', 'Image', 'Entry', 'EntryBuffer', 'SpinButton',
         'DrawingArea', 'GestureDrag', 'Grid', 'FlowBox', 'ScrolledWindow', 'CssProvider')})
+    gtk.ListBox, gtk.ListBoxRow = ListBox, ListBoxRow
     gtk.Orientation = SimpleNamespace(HORIZONTAL='horizontal', VERTICAL='vertical')
     gtk.Align = SimpleNamespace(START='start', END='end', CENTER='center')
-    gtk.SelectionMode = SimpleNamespace(NONE='none')
+    gtk.SelectionMode = SimpleNamespace(NONE='none', BROWSE='browse')
     gtk.PolicyType = SimpleNamespace(NEVER='never', AUTOMATIC='automatic')
     gtk.StringList = SimpleNamespace(new=lambda values: list(values))
     gtk.INVALID_LIST_POSITION = 2 ** 32 - 1
