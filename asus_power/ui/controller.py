@@ -51,6 +51,7 @@ class Controller:
             .dashboard-card { background: @card_bg_color; border-radius: 16px; padding: 18px; }
             .dashboard-heading { font-weight: 700; font-size: 1.08em; }
             .dashboard-page { padding: 12px 24px 18px; }
+            .dashboard-draft-header { padding: 12px 24px 0; }
             .dashboard-sidebar {
                 padding: 12px 8px;
                 background: alpha(@window_fg_color, .035);

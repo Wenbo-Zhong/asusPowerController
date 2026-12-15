@@ -11,7 +11,7 @@ class PerformancePages:
     def __init__(self, controller):
         self.editor = CombinationEditor(controller)
         header = box()
-        header.add_css_class('dashboard-page')
+        header.add_css_class('dashboard-draft-header')
         header.append(self.editor.header)
         self.draft_header = Adw.Clamp(child=header, maximum_size=840, tightening_threshold=620)
         telemetry, rules = box(), box()

@@ -42,6 +42,8 @@ class CombinationEditor:
         self.live = label(tr('editor.live_unknown'), True)
         self.header.append(self.live)
         self.note = label('', True)
+        self.note.set_visible(False)
+        self.note.connect('notify::label', lambda note, *_: note.set_visible(bool(note.get_label())))
         self.header.append(self.note)
         for key, title in [('power', tr('editor.power_title')), ('fans', tr('editor.fans_title'))]:
             content = box()
